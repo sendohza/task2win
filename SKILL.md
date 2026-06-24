@@ -4,8 +4,8 @@ description: Fused complex-task & long-task framework for Codex App — composes
 user-invocable: true
 allowed-tools: "Read Write Edit Bash Glob Grep"
 metadata:
-  version: "4.0.0"
-  short-description: Complex-task + long-task orchestration for Codex
+  version: "4.1.0"
+  short-description: Complex-task + long-task orchestration for Codex (with Trace + quality gate)
 hooks:
   SessionStart:
     - matcher: "startup|resume"
@@ -55,7 +55,7 @@ Composes the best of four systems with Codex's native capabilities. Codex App al
 | **Complex-task exploration discipline** | ❌ ad-hoc | Option enumeration + tradeoff matrix + adversarial review + verification gate |
 | **Capability-fit assessment** | ❌ none | Detects when current model can't support a task's demands (vision/long-context/reasoning/etc.) and surfaces mitigations |
 
-**Fused sources**: MiMoCode (task tree + checkpoint + 4-layer memory) · Hermes Agent (auto skill codification + growing memory) · Claude Code (owner/handoff delegation model + adversarial debate) · Codex native (subagents/memories/Chronicle/worktrees — composed, not duplicated).
+**Fused sources**: MiMoCode (task tree + checkpoint + 4-layer memory) · Hermes Agent (auto skill codification + growing memory) · Claude Code (owner/handoff delegation model + adversarial debate) · Volcano AgentKit (Trace + quality gate — reliable/controllable/measurable, FORE 2026) · Codex native (subagents/memories/Chronicle/worktrees — composed, not duplicated).
 
 ## FIRST: Restore context
 
@@ -89,10 +89,11 @@ If `.task2win/` missing → fresh project, work normally until activation criter
 - updated: 2026-06-24
 - blocked_reason: (only if blocked)
 - handoff: [deliverable the owner MUST produce before status→done]
+- quality: (required before done) {completeness: 1-3, correctness: 1-3, constraints: 1-3, pass: bool, scorer: self|subagent|human, note: reason}
 - notes: [what this is, key decisions, result when done]
 ```
 
-Lifecycle: `open → in_progress → blocked → open → done | abandoned`. One `in_progress` per owner. Mark `done` ONLY when fully complete AND handoff met — never to clear the board.
+Lifecycle: `open → in_progress → blocked → open → done | abandoned`. One `in_progress` per owner. Mark `done` ONLY when: (1) fully complete AND handoff met, AND (2) quality gate passed (all three dimensions ≥2, none =1) — never to clear the board.
 
 ### `.task2win/CHECKPOINT.md` — work-snapshots (the resume pointer Chronicle can't be)
 Written on: compact, session end, milestone, blocker, subagent spawn/return. Newest on top. Cap 5.
@@ -144,6 +145,7 @@ Codex subagents are spawned manually via direct prompts (e.g. "生成两个子�
 2. Instruction to write full results to `.task2win/tasks/T1.2.md` (not just return summary)
 3. A capability-fit assessment (see below) — NOT a model recommendation, but a mismatch flag so the user/delegator knows whether the current model can actually do the task
 4. Whether to wait for all subagents before continuing
+5. Instruction to append a `## Trace` section to the result file (tools called, files touched, key decision points, approx cost) — makes the execution process auditable, not just the outcome
 
 ### Capability-fit assessment (能力匹配评估，非模型推荐)
 
@@ -181,6 +183,51 @@ Before assigning any owner (self/subagent/cloud), assess whether the **current m
 - Before first delegation in a project: `mkdir -p .task2win/tasks`
 - Cleanup: when a task moves to `done`, archive its task files into `.task2win/tasks/archive/` (or delete after 7 days if archive grows >50 files).
 
+**Subagent result file format** (enforced — every result file MUST end with a Trace section):
+```markdown
+# T<id> [<role>] — <one-line outcome>
+
+## Findings / Deliverable
+<main body — what was found, changed, decided; meets the handoff spec>
+
+## Trace
+- tools_called: [Bash, Read, Grep, ...]
+- files_touched: [paths read/edited/created]
+- key_decisions: [1-3 bullets — forks in the road taken and why]
+- dead_ends: [what was tried and rejected, so the lead doesn't repeat]
+- approx_cost: [tool calls / turns / tokens — rough, for budget awareness]
+```
+The Trace section turns the subagent from a black box into an auditable process — the lead (and future sessions) can see *how* the result was reached, not just *what* it returned. A result file missing `## Trace` fails the handoff.
+
+### Quality gate (质量门 — 可衡量)
+
+Before any task moves to `done`, the owner (or lead, for `subagent` owners) scores the deliverable on three dimensions. Inspired by AgentKit's "reliable / controllable / measurable" framing — handoff-met alone is binary; this adds a quality signal.
+
+| Dimension | Ask | 1 | 2 | 3 |
+|-----------|-----|---|---|---|
+| **completeness** (完整性) | Does it meet the handoff spec fully? | partial / missing pieces | meets spec | exceeds spec |
+| **correctness** (正确性) | Is it verified to actually work? | unverified or broken | works as far as tested | independently verified |
+| **constraints** (约束符合度) | Does it respect stated constraints (scope, style, perf, no-touch rules)? | violated | mostly compliant | fully compliant |
+
+**Pass rule**: all three ≥2 AND none =1. Below → stays `in_progress` (fixable) or `blocked` (needs human/external). Record the score in the task's `quality` field with `scorer` (who scored) and a one-line `note` (why it passed or didn't).
+
+**Who scores**:
+- `self` owner: self-scores. For `complexity: high`, the EODVC Verify step's cross-verification counts as the correctness evidence.
+- `subagent` owner: the **lead** scores the returned deliverable (don't let the subagent grade its own homework for high-stakes work).
+- `human`: the human scores.
+
+**Example** (written into TASKS.md when moving to done):
+```markdown
+- quality: {completeness: 3, correctness: 2, constraints: 3, pass: true, scorer: self, note: "handoff fully met; correctness=2 because tests pass but no independent cross-verify (complexity: medium, not required)"}
+```
+
+**Example** (gate failed — task stays in_progress):
+```markdown
+- quality: {completeness: 2, correctness: 1, constraints: 3, pass: false, scorer: subagent, note: "correctness=1: lead's spot-check found edge case not handled — needs fix before done"}
+```
+
+Don't game the gate — if you'd score your own work 1 on correctness, say so and keep it in_progress. The gate exists to make "done" mean something, not to rubber-stamp.
+
 **Example spawn prompt** (write into TASKS.md `subagent_ref` then issue — note: describes capabilities, not model names):
 ```
 Review branch X with parallel subagents. Spawn one for security risks
@@ -189,9 +236,11 @@ current model can't support security-grade analysis), one for test gaps
 (read-heavy, medium effort suffices), one for maintainability (read-heavy,
 medium effort). Each MUST write findings to a UNIQUE file:
 .task2win/tasks/T1.2-security.md, T1.2-tests.md, T1.2-maintainability.md
-per its handoff spec. Wait for all three, then summarize by category with
-file refs. If any subagent's model lacks the capability its subtask needs,
-record the gap in the task file and surface it rather than silently degrading.
+per its handoff spec — each file ending with a ## Trace section (tools
+called, files touched, key decisions, dead ends, approx cost). Wait for
+all three, then summarize by category with file refs. If any subagent's
+model lacks the capability its subtask needs, record the gap in the task
+file and surface it rather than silently degrading.
 ```
 
 **Owner decision tree**:
@@ -201,7 +250,7 @@ record the gap in the task file and surface it rather than silently degrading.
 4. Unattended 10+ min, wants PR? → `cloud`
 5. Otherwise → `self`
 
-**Handoff accountability**: before any owner moves task `done`, the `handoff` deliverable must be produced and recorded in `notes`. If a subagent returns without meeting the handoff spec, task stays `in_progress` (or `blocked`) — never silently closed. This is "taking responsibility for a task": the owner owes a defined deliverable.
+**Handoff accountability**: before any owner moves task `done`, two gates must pass: (1) the `handoff` deliverable is produced and recorded in `notes`, AND (2) the quality gate is scored and passes (see Quality gate section). If a subagent returns without meeting the handoff spec, or the quality gate fails, task stays `in_progress` (or `blocked`) — never silently closed. This is "taking responsibility for a task": the owner owes a defined deliverable AND a measurable quality signal.
 
 **Parallelism**: multiple owners `in_progress` simultaneously (self + subagents + cloud), but each owner holds ≤1 in_progress. Native subagents already parallelize; this registry just tracks them across sessions (which native spawn does not).
 
@@ -311,6 +360,8 @@ When unsure: "This looks complex (multiple approaches/risk) — want me to run t
 - One in_progress per owner; parallel owners allowed.
 - Never mark done on failing/partial state — keep in_progress or block.
 - Handoff must be met before done — no silent closures.
+- Quality gate must be scored and pass before done — `done` requires both handoff-met AND quality-pass, not just one.
+- Every subagent result file MUST end with a `## Trace` section — a result without Trace fails the handoff (process is auditable, not just outcome).
 - Snapshots short — restore pointers, not transcripts. Cap 5.
 - Verify before trusting memory — file contents name functions/paths true at write time; re-read actual code before acting on stale names.
 - Only 4 files — no scratch.md/learning.md. Notes that don't fit go in CHECKPOINT "Unresolved".
@@ -376,7 +427,7 @@ User: "重构认证模块，有 3 种方案，怕选错"
 → EODVC-2 Options: 强制写 ≥3 方案到 T1-options.md（含"不重构"选项）
 → EODVC-3 Decide: tradeoff matrix 选定 → 写理由 → 因涉及安全（不可逆）→ block 给 human 确认
 → Human 选方案 B
-→ EODVC-4 Verify: spawn 独立子代理交叉验证实现，测试通过 → 验证门过
+→ EODVC-4 Verify: spawn 独立子代理交叉验证实现，测试通过 → 验证门过 → 质量门打分 {completeness:3, correctness:3, constraints:3, pass:true}
 → EODVC-5 Codify: 写入 SKILLS-LEARNED.md（这次踩的 token 刷新竞态坑，含确切修复代码）
 
 User: "这个重构要分两天做，明天继续"

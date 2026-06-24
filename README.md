@@ -18,6 +18,7 @@ Many real tasks are **both** (a hard refactor spanning 3 sessions). task2win det
 | [MiMoCode](https://github.com/XiaomiMiMo) | Task tree with status lifecycle + checkpoint writer + 4-layer memory |
 | [Hermes Agent](https://hermes-agent.org) (Nous Research) | Automatic skill codification — solve-once-remember-forever + growing persistent memory |
 | [Claude Code](https://docs.claude.com/en/docs/claude-code) | Owner/handoff delegation model + adversarial debate (agent-teams) |
+| [Volcano AgentKit](https://www.volcengine.com/product/agentkit) (FORE 2026) | Trace (process observability) + quality gate (measurable done) — inspired by its reliable/controllable/measurable framing |
 | Codex native | subagents / Memories / Chronicle / worktrees — composed, not duplicated |
 
 ## What Codex already has (we don't replace)
@@ -36,6 +37,8 @@ Many real tasks are **both** (a hard refactor spanning 3 sessions). task2win det
 | Complex-task discipline | ❌ ad-hoc | EODVC loop (Explore → Options → Decide → Verify → Codify) + adversarial review + verification gates |
 | Capability-fit assessment | ❌ none | Detects when the current model can't support a task's demands (vision / long-context / reasoning / sandbox) and surfaces mitigations — without recommending a specific model |
 | Delegation contracts | ❌ spawn-and-forget | Owner assignment (`self`/`subagent`/`worktree`/`cloud`/`human`) + handoff accountability |
+| **Execution Trace** | ❌ black-box results | Every subagent result file ends with a `## Trace` section (tools, files, decisions, dead ends, cost) — process is auditable, not just outcome |
+| **Quality gate** | ❌ binary done | 3-dimension scoring (completeness / correctness / constraint-adherence) before `done` — makes "done" measurable, not rubber-stamped |
 | Multi-project coordination | ❌ | Global project registry + soft cross-project refs + global reusable knowledge |
 
 ## Install
